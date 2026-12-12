@@ -1,0 +1,42 @@
+name: Release
+
+# Push a tag like v1.2.0 to build the installer and the portable zip on Windows
+# and attach them to a GitHub release for that tag.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+
+  build:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check the tag matches version.py
+        shell: pwsh
+        run: |
+          $ver = (python -c "from version import VERSION; print(VERSION)").Trim()
+          if ("v$ver" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} does not match version.py ($ver)" }
+      - name: Build
+        shell: cmd
+        run: build.bat
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/release/*
+          body_path: RELEASE_NOTES.md

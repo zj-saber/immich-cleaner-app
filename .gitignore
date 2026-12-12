@@ -1,0 +1,12 @@
+# build output
+.venv/
+build/
+dist/
+*.spec
+__pycache__/
+
+# personal data - never commit
+config.json
+cleaned.jsonl
+sync_report.csv
+node_modules/

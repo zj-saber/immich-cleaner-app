@@ -1,0 +1,1323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Immich Cleaner</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #111318; --panel: #1a1d24; --panel2: #232731; --line: #2e3340;
+    --text: #e7e9ee; --dim: #9aa1b1; --accent: #6ea8ff; --good: #4cc38a;
+    --bad: #ff6b6b; --warn: #f2b84b; --sel: #6ea8ff55;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  button, select, input { font: inherit; color: inherit; }
+  button { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px;
+    padding: 5px 10px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #0b1220; border-color: var(--accent); font-weight: 600; }
+  button.danger { border-color: var(--bad); color: var(--bad); }
+  select, input[type=text], input[type=number] { background: var(--panel2); border: 1px solid var(--line);
+    border-radius: 6px; padding: 4px 6px; }
+  kbd { display: inline-block; min-width: 20px; text-align: center; padding: 1px 5px; border-radius: 4px;
+    background: var(--panel2); border: 1px solid var(--line); border-bottom-width: 2px;
+    font: 12px ui-monospace, Consolas, monospace; }
+  header { display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: var(--panel);
+    border-bottom: 1px solid var(--line); height: 50px; }
+  .brand { font-weight: 700; letter-spacing: .2px; }
+  #tabs { display: flex; gap: 4px; margin-left: 10px; }
+  #tabs button { border-radius: 999px; padding: 5px 14px; }
+  #tabs button.on { background: var(--accent); color: #0b1220; border-color: var(--accent); font-weight: 600; }
+  #conn { margin-left: auto; color: var(--dim); font-size: 12px; }
+  #conn.err { color: var(--bad); }
+  #main { display: flex; height: calc(100% - 50px); }
+  aside { width: 270px; flex: none; background: var(--panel); border-right: 1px solid var(--line);
+    padding: 12px; overflow: auto; }
+  aside h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 14px 0 8px; }
+  aside h3:first-child { margin-top: 0; }
+  .slot { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .slot select { flex: 1; min-width: 0; }
+  .slot .cnt { font-size: 11px; color: var(--good); min-width: 22px; text-align: right; }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; font-size: 12.5px; color: var(--dim); }
+  .keys kbd { justify-self: start; }
+  #content { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px;
+    border-bottom: 1px solid var(--line); background: var(--panel); min-height: 46px; }
+  #toolbar .sp { flex: 1; }
+  #toolbar label { display: inline-flex; align-items: center; gap: 5px; color: var(--dim); }
+  #toolbar .count { color: var(--dim); }
+  #progress { display: flex; align-items: center; gap: 10px; padding: 6px 14px; background: var(--panel2); }
+  #progress[hidden] { display: none; }
+  #progress .track { flex: 1; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  #progress .bar { height: 100%; width: 0; background: var(--accent); transition: width .15s; }
+  #view { flex: 1; overflow: auto; padding: 12px 14px 60px; }
+  .empty { color: var(--dim); padding: 40px; text-align: center; line-height: 1.7; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--cell, 170px), 1fr)); gap: 6px; }
+  .card { position: relative; aspect-ratio: 1; background: var(--panel2); border-radius: 6px; overflow: hidden;
+    cursor: pointer; outline: 2px solid transparent; outline-offset: -2px; }
+  .card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .card.focus { outline: 3px solid var(--accent); }
+  .card.sel::after { content: "✓"; position: absolute; inset: 0; background: var(--sel);
+    display: flex; align-items: flex-start; justify-content: flex-end; padding: 6px 9px; font-weight: 700; font-size: 18px; }
+  .badges { position: absolute; left: 4px; bottom: 4px; right: 4px; display: flex; flex-wrap: wrap; gap: 3px; pointer-events: none; }
+  .b { font-size: 10.5px; padding: 1px 5px; border-radius: 4px; background: #000a; color: #fff; white-space: nowrap; }
+  .b.good { background: #1d6b48e6; } .b.warn { background: #8a6114e6; } .b.acc { background: #2c5aa0e6; }
+  .b.bad { background: #8c2b2be6; }
+  .vid { position: absolute; top: 5px; left: 6px; font-size: 12px; text-shadow: 0 0 3px #000; }
+
+  .group { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 12px; }
+  .group.focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .ghead { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; color: var(--dim); }
+  .ghead b { color: var(--text); }
+  .ghead .sp { flex: 1; }
+  .gcards { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+  .dcard { flex: none; width: 200px; background: var(--panel2); border-radius: 8px; overflow: hidden; cursor: pointer;
+    outline: 2px solid transparent; outline-offset: -2px; position: relative; }
+  .group.focus .dcard { width: 320px; }
+  .dcard img { width: 100%; aspect-ratio: 4/3; object-fit: contain; background: #000; display: block; }
+  .dcard.focus { outline: 3px solid var(--accent); }
+  .dcard.keep .tag { background: var(--good); } .dcard.trash .tag { background: var(--bad); }
+  .dcard.trash img { opacity: .55; }
+  .dcard.below .tag { background: var(--warn); }
+  .tag { position: absolute; top: 6px; left: 6px; font-size: 11px; font-weight: 700; color: #08110c;
+    padding: 2px 7px; border-radius: 4px; }
+  .simv { position: absolute; top: 6px; right: 6px; font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #000b; }
+  .meta { padding: 6px 8px; font-size: 11.5px; color: var(--dim); line-height: 1.45; }
+  .meta .fn { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta .best { color: var(--good); }
+
+  #lightbox { position: fixed; inset: 0; background: #000e; z-index: 20; display: flex; flex-direction: column; }
+  #lightbox[hidden] { display: none; }
+  #lightbox .lbimg { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
+  #lightbox img { width: 100%; height: 100%; object-fit: contain; }
+  #lightbox .lbinfo { padding: 8px 16px; color: var(--dim); font-size: 13px; display: flex; gap: 16px; flex-wrap: wrap; }
+  #lightbox .lbinfo b { color: var(--text); }
+  #help { position: fixed; inset: 0; background: #000c; z-index: 30; display: flex; align-items: center; justify-content: center; }
+  #help[hidden] { display: none; }
+  #help .box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 26px;
+    max-width: 760px; max-height: 85vh; overflow: auto; }
+  #help h2 { margin-top: 0; } #help h4 { margin: 16px 0 6px; color: var(--accent); }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 40;
+    display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
+  #toast div { background: var(--panel2); border: 1px solid var(--line); padding: 8px 14px; border-radius: 8px;
+    box-shadow: 0 6px 20px #0008; }
+  #toast div.err { border-color: var(--bad); color: #ffd0d0; }
+  .reason { font-size: 11px; color: var(--dim); }
+  .overlay { position: fixed; inset: 0; background: #000c; z-index: 35; display: flex; align-items: center; justify-content: center; }
+  .overlay[hidden] { display: none; }
+  .overlay .box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 22px 26px; width: min(520px, 92vw); }
+  .overlay h2 { margin-top: 0; }
+  .field { display: flex; flex-direction: column; gap: 5px; margin: 12px 0; color: var(--dim); }
+  .field input { padding: 8px 10px; font-size: 14px; }
+  input[type=password] { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; }
+  .dim { color: var(--dim); } .small { font-size: 12.5px; }
+  .errtext { color: var(--bad); min-height: 20px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; max-width: 900px; margin-bottom: 14px; }
+  .panel h3 { margin: 0 0 10px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+  .row input[type=text] { flex: 1; min-width: 260px; padding: 7px 9px; }
+  .filelist { max-height: 340px; overflow: auto; font: 12px ui-monospace, Consolas, monospace; color: var(--dim);
+    background: var(--bg); border-radius: 6px; padding: 8px 10px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Immich Cleaner</div>
+  <nav id="tabs">
+    <button data-mode="library">Library</button>
+    <button data-mode="dupes">Duplicates</button>
+    <button data-mode="shots">Screenshots</button>
+    <button data-mode="art">Artwork</button>
+    <button data-mode="backups">Backups</button>
+  </nav>
+  <div id="conn">connecting…</div>
+  <button id="setupBtn" title="Immich connection">⚙</button>
+  <button id="undoBtn" title="Undo last action (Z)">↶ Undo</button>
+  <button id="helpBtn" title="Keyboard shortcuts (?)">?</button>
+</header>
+<div id="main">
+  <aside>
+    <h3>Album hotkeys</h3>
+    <div id="slots"></div>
+    <label style="display:flex;gap:6px;align-items:center;margin-top:8px;color:var(--dim);font-size:12.5px">
+      <input type="checkbox" id="autoAdvance"> Jump to next photo after a hotkey
+    </label>
+    <h3>Keys in this view</h3>
+    <div id="modeKeys" class="keys"></div>
+    <h3>This session</h3>
+    <div id="stats" class="keys"></div>
+  </aside>
+  <section id="content">
+    <div id="toolbar"></div>
+    <div id="progress" hidden><span id="ptext"></span><div class="track"><div class="bar" id="pbar"></div></div><button id="pcancel">Stop</button></div>
+    <div id="view"></div>
+  </section>
+</div>
+<div id="lightbox" hidden><div class="lbimg"><img id="lbimg" alt=""></div><div class="lbinfo" id="lbinfo"></div></div>
+<div id="help" hidden><div class="box" id="helpBox"></div></div>
+<div id="setup" class="overlay" hidden><div class="box">
+  <h2>Connect to Immich</h2>
+  <p class="dim">Your key is saved only on this PC and is never shown to the page.</p>
+  <label class="field">Immich server address
+    <input type="text" id="setUrl" placeholder="http://192.168.1.50:2283" autocomplete="off" spellcheck="false"></label>
+  <label class="field">API key
+    <input type="password" id="setKey" placeholder="paste the key here" autocomplete="off"></label>
+  <p class="dim small">Make one in Immich → your avatar → <b>Account Settings → API Keys → New API Key</b>.
+    Give it access to assets, albums, search, duplicates and trash, or "all".</p>
+  <div id="setErr" class="errtext"></div>
+  <p style="display:flex;gap:8px;justify-content:flex-end"><button id="setCancel">Cancel</button><button id="setSave" class="primary">Test &amp; save</button></p>
+</div></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* =====================================================================
+   Utilities
+   ===================================================================== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const thumbUrl = id => `/api/assets/${id}/thumbnail?size=thumbnail`;
+const previewUrl = id => `/api/assets/${id}/thumbnail?size=preview`;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("ic." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { localStorage.setItem("ic." + k, JSON.stringify(v)); },
+};
+const fmtSize = b => b == null ? "?" : b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.round(b / 1e3) + " KB";
+const fmtDate = d => d ? new Date(d).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "?";
+
+function toast(msg, isErr) {
+  const d = document.createElement("div");
+  d.textContent = msg; if (isErr) d.className = "err";
+  $("#toast").appendChild(d);
+  setTimeout(() => d.remove(), isErr ? 6000 : 2600);
+  if (isErr) console.error(msg);
+}
+
+const TOKEN = "__CLEANER_TOKEN__";   // filled in by server.py
+async function local(method, path, body) {
+  const r = await fetch(path, { method, headers: { "X-Cleaner-Token": TOKEN, "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || j.message || "HTTP " + r.status);
+  return j;
+}
+async function api(method, path, body) {
+  const opt = { method, headers: { "X-Cleaner-Token": TOKEN } };
+  if (body !== undefined) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+  const r = await fetch("/api" + path, opt);
+  const t = await r.text();
+  let j = null; try { j = t ? JSON.parse(t) : null; } catch { j = t; }
+  if (!r.ok) {
+    const m = j && j.message ? (Array.isArray(j.message) ? j.message.join("; ") : j.message) : (j && j.error) || t || r.status;
+    const e = new Error(`${method} ${path} → ${m}`); e.status = r.status; throw e;
+  }
+  return j;
+}
+
+async function pool(items, n, fn, onTick) {
+  let i = 0, done = 0;
+  const workers = Array.from({ length: Math.min(n, items.length) }, async () => {
+    while (i < items.length) {
+      if (cancelFlag.stop) return;
+      const k = i++;
+      try { await fn(items[k], k); } catch (e) { console.warn(e); }
+      done++; onTick && onTick(done, items.length);
+    }
+  });
+  await Promise.all(workers);
+}
+
+/* progress bar + cancel */
+const cancelFlag = { stop: false };
+function progress(text, frac) {
+  if (text == null) { $("#progress").hidden = true; return; }
+  $("#progress").hidden = false; $("#ptext").textContent = text;
+  $("#pbar").style.width = Math.round((frac || 0) * 100) + "%";
+}
+$("#pcancel").onclick = () => { cancelFlag.stop = true; };
+
+/* paged Immich searches */
+async function searchMetadata(query, maxItems = Infinity, onPage) {
+  const out = []; let page = 1;
+  while (page && out.length < maxItems) {
+    if (cancelFlag.stop) break;
+    const res = await api("POST", "/search/metadata", { size: 1000, withExif: true, ...query, page });
+    const items = res.assets.items; out.push(...items);
+    onPage && onPage(out.length, res.assets.total);
+    page = res.assets.nextPage ? parseInt(res.assets.nextPage) : null;
+  }
+  return out;
+}
+async function searchSmart(query, depth) {
+  const out = []; let page = 1;
+  const size = Math.min(depth, 100);
+  while (page && out.length < depth) {
+    if (cancelFlag.stop) break;
+    const res = await api("POST", "/search/smart", { query, size, page, type: "IMAGE", withExif: true });
+    out.push(...res.assets.items);
+    page = res.assets.nextPage ? parseInt(res.assets.nextPage) : null;
+  }
+  return out.slice(0, depth);
+}
+
+/* =====================================================================
+   Perceptual hashing (256-bit dHash) with IndexedDB cache
+   ===================================================================== */
+const DB = (() => {
+  let dbp;
+  const open = () => dbp ||= new Promise((res, rej) => {
+    const r = indexedDB.open("immich-cleaner", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("hashes");
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  return {
+    async get(k) { const db = await open(); return new Promise(res => { const q = db.transaction("hashes").objectStore("hashes").get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(undefined); }); },
+    async put(k, v) { const db = await open(); return new Promise(res => { const t = db.transaction("hashes", "readwrite"); t.objectStore("hashes").put(v, k); t.oncomplete = res; t.onerror = res; }); },
+  };
+})();
+
+const hashMem = new Map(); // id -> {h: Uint32Array(8), r: ratio}
+const cA = document.createElement("canvas"); cA.width = 68; cA.height = 64;
+const cB = document.createElement("canvas"); cB.width = 17; cB.height = 16;
+const xA = cA.getContext("2d", { willReadFrequently: true }), xB = cB.getContext("2d", { willReadFrequently: true });
+xA.imageSmoothingQuality = "high"; xB.imageSmoothingQuality = "high";
+
+async function getHash(a) {
+  if (hashMem.has(a.id)) return hashMem.get(a.id);
+  const c = await DB.get(a.id);
+  if (c && c.c === a.checksum) { const v = { h: Uint32Array.from(c.h), r: c.r }; hashMem.set(a.id, v); return v; }
+  const resp = await fetch(thumbUrl(a.id));
+  if (!resp.ok) throw new Error("thumbnail " + resp.status);
+  const blob = await resp.blob();
+  const bmp = await createImageBitmap(blob);
+  xA.drawImage(bmp, 0, 0, 68, 64);
+  xB.drawImage(cA, 0, 0, 17, 16);
+  const d = xB.getImageData(0, 0, 17, 16).data;
+  const g = new Float32Array(17 * 16);
+  for (let i = 0; i < g.length; i++) g[i] = d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114;
+  const h = new Uint32Array(8); let bit = 0;
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++, bit++)
+    if (g[y * 17 + x] > g[y * 17 + x + 1]) h[bit >> 5] |= (1 << (bit & 31)) >>> 0;
+  const v = { h, r: bmp.width / bmp.height };
+  bmp.close && bmp.close();
+  hashMem.set(a.id, v);
+  DB.put(a.id, { c: a.checksum, h: Array.from(h), r: v.r });
+  return v;
+}
+const pop32 = x => { x -= (x >>> 1) & 0x55555555; x = (x & 0x33333333) + ((x >>> 2) & 0x33333333); return (((x + (x >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24; };
+const hamming = (a, b) => { let d = 0; for (let i = 0; i < 8; i++) d += pop32((a[i] ^ b[i]) >>> 0); return d; };
+function similarity(ha, hb) {
+  if (!ha || !hb) return null;
+  if (Math.abs(Math.log(ha.r / hb.r)) > 0.03) return 0;      // different shape/crop => not a duplicate
+  return 1 - hamming(ha.h, hb.h) / 256;
+}
+const isFlat = v => { let p = 0; for (let i = 0; i < 8; i++) p += pop32(v.h[i]); return p < 10 || p > 246; };
+
+/* =====================================================================
+   Albums & hotkey slots
+   ===================================================================== */
+let albums = [];
+let slots = store.get("slots", {});            // { "1": albumId, ... }
+const slotCounts = {};
+const stats = { added: 0, trashed: 0, sorted: 0, dupGroups: 0 };
+
+async function loadAlbums() {
+  albums = (await api("GET", "/albums")) || [];
+  albums.sort((a, b) => a.albumName.localeCompare(b.albumName));
+  renderSlots();
+}
+async function ensureAlbum(name) {
+  let a = albums.find(x => x.albumName === name);
+  if (!a) { a = await api("POST", "/albums", { albumName: name }); albums.push(a); albums.sort((x, y) => x.albumName.localeCompare(y.albumName)); renderSlots(); toast(`Created album “${name}”`); }
+  return a;
+}
+const albumName = id => (albums.find(a => a.id === id) || {}).albumName || "?";
+
+function renderSlots() {
+  const opts = albums.map(a => `<option value="${a.id}">${esc(a.albumName)} (${a.assetCount ?? "?"})</option>`).join("");
+  $("#slots").innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `
+    <div class="slot"><kbd>${n}</kbd>
+      <select data-slot="${n}"><option value="">— not set —</option>${opts}<option value="__new">+ New album…</option></select>
+      <span class="cnt">${slotCounts[n] ? "+" + slotCounts[n] : ""}</span></div>`).join("");
+  $("#slots").querySelectorAll("select").forEach(sel => {
+    const n = sel.dataset.slot;
+    sel.value = albums.some(a => a.id === slots[n]) ? slots[n] : "";
+    sel.onchange = async () => {
+      if (sel.value === "__new") {
+        const name = prompt("New album name:");
+        if (!name) { sel.value = slots[n] || ""; return; }
+        try { const a = await ensureAlbum(name.trim()); slots[n] = a.id; } catch (e) { toast(e.message, true); }
+      } else slots[n] = sel.value || undefined;
+      store.set("slots", slots); renderSlots(); sel.blur();
+    };
+  });
+}
+function renderStats() {
+  $("#stats").innerHTML = `<span>${stats.added}</span><span>added to albums</span>
+    <span>${stats.sorted}</span><span>sorted (screenshots/art)</span>
+    <span>${stats.trashed}</span><span>moved to Immich trash</span>
+    <span>${stats.dupGroups}</span><span>duplicate groups resolved</span>`;
+}
+
+/* =====================================================================
+   Actions (every action returns undo steps)
+   ===================================================================== */
+const undoStack = [];
+const log = entries => local("POST", "/local/log", entries).catch(e => toast("Could not write the deletion log: " + e.message, true));
+
+async function addToAlbum(albumId, assets) {
+  const ids = assets.map(a => a.id);
+  const res = await api("PUT", `/albums/${albumId}/assets`, { ids });
+  const added = (res || []).filter(r => r.success).map(r => r.id);
+  const al = albums.find(a => a.id === albumId); if (al && al.assetCount != null) al.assetCount += added.length;
+  return { type: "album", albumId, ids: added };
+}
+async function trashAssets(assets) {
+  if (!assets.length) return null;
+  await api("DELETE", "/assets", { ids: assets.map(a => a.id), force: false });
+  log(assets.map(a => ({ action: "trash", id: a.id, checksum: a.checksum, originalFileName: a.originalFileName,
+    originalPath: a.originalPath, fileSize: a.exifInfo?.fileSizeInByte ?? null })));
+  stats.trashed += assets.length;
+  return { type: "trash", assets };
+}
+async function setArchived(ids, on) {
+  try { await api("PUT", "/assets", { ids, visibility: on ? "archive" : "timeline" }); }
+  catch (e) { if (e.status === 400) await api("PUT", "/assets", { ids, isArchived: on }); else throw e; }
+  return { type: "archive", ids, on };
+}
+async function setFavorite(ids, on) { await api("PUT", "/assets", { ids, isFavorite: on }); return { type: "fav", ids, on }; }
+async function clearDuplicateId(ids) { try { await api("PUT", "/assets", { ids, duplicateId: null }); } catch (e) { console.warn("duplicateId reset not supported", e); } }
+
+async function revertStep(s) {
+  if (!s) return;
+  if (s.type === "album" && s.ids.length) { await api("DELETE", `/albums/${s.albumId}/assets`, { ids: s.ids }); const al = albums.find(a => a.id === s.albumId); if (al && al.assetCount != null) al.assetCount -= s.ids.length; }
+  if (s.type === "trash") {
+    await api("POST", "/trash/restore/assets", { ids: s.assets.map(a => a.id) });
+    log(s.assets.map(a => ({ action: "restore", id: a.id, checksum: a.checksum })));
+    stats.trashed -= s.assets.length;
+  }
+  if (s.type === "archive") await setArchived(s.ids, !s.on);
+  if (s.type === "fav") await setFavorite(s.ids, !s.on);
+}
+function pushUndo(label, steps, restoreView) { undoStack.push({ label, steps: steps.filter(Boolean), restoreView }); if (undoStack.length > 200) undoStack.shift(); }
+async function undo() {
+  const u = undoStack.pop();
+  if (!u) return toast("Nothing to undo");
+  try {
+    for (const s of [...u.steps].reverse()) await revertStep(s);
+    u.restoreView && u.restoreView();
+    toast("Undone: " + u.label); renderStats(); renderSlots();
+  } catch (e) { toast("Undo failed: " + e.message, true); }
+}
+
+/* =====================================================================
+   Grid modes (Library / Screenshots / Artwork)
+   ===================================================================== */
+const M = {
+  library: { items: [], focus: 0, sel: new Set(), limit: 300, nextPage: 1, loaded: false, review: false },
+  shots:   { items: [], focus: 0, sel: new Set(), limit: 300, loaded: false, review: true },
+  art:     { items: [], focus: 0, sel: new Set(), limit: 300, loaded: false, review: true },
+};
+const settings = store.get("settings", {
+  shotsAlbum: "Screenshots", shotsArchive: true, shotsKind: "all", shotsDepth: 300, shotsStrong: false,
+  artClassical: "Art – Classical", artDigital: "Art – Digital", artArchive: false, artDepth: 200, artFilter: "all",
+  libNotInAlbum: false, libType: "IMAGE", libFav: false, cell: 170, threshold: 99, dupSource: "immich",
+});
+const saveSettings = () => store.set("settings", settings);
+document.documentElement.style.setProperty("--cell", settings.cell + "px");
+let mode = store.get("mode", "library");
+let autoAdvance = store.get("autoAdvance", true);
+
+function hidden(m) { return new Set(store.get("hidden." + m, [])); }
+function hide(m, ids, on = true) { const h = hidden(m); ids.forEach(id => on ? h.add(id) : h.delete(id)); store.set("hidden." + m, [...h]); }
+
+function cardHTML(it, i, m) {
+  const a = it.a;
+  const cls = ["card"]; if (i === m.focus) cls.push("focus"); if (m.sel.has(a.id)) cls.push("sel");
+  const badges = (it.tags || []).map(t => `<span class="b ${t.c || ""}">${esc(t.t)}</span>`).join("")
+    + [...(it.added || [])].map(n => `<span class="b good">✓${n}</span>`).join("");
+  return `<div class="${cls.join(" ")}" data-i="${i}" data-id="${a.id}" title="${esc(a.originalFileName)}">
+    <img loading="lazy" src="${thumbUrl(a.id)}" alt="">
+    ${a.type === "VIDEO" ? '<span class="vid">▶</span>' : ""}
+    <div class="badges">${badges}</div></div>`;
+}
+function renderGrid() {
+  const m = M[mode];
+  if (!m.items.length) {
+    $("#view").innerHTML = `<div class="empty">${m.loaded ? emptyText() : "Loading…"}</div>`; return;
+  }
+  const shown = m.items.slice(0, m.limit);
+  $("#view").innerHTML = `<div class="grid">${shown.map((it, i) => cardHTML(it, i, m)).join("")}</div>
+    ${m.items.length > m.limit || (mode === "library" && m.nextPage) ? '<div id="sentinel" class="empty">Loading more…</div>' : ""}`;
+  const s = $("#sentinel");
+  if (s) new IntersectionObserver((en, ob) => { if (en[0].isIntersecting) { ob.disconnect(); loadMore(); } }, { root: $("#view"), rootMargin: "600px" }).observe(s);
+  scrollFocus();
+  updateCount();
+}
+function emptyText() {
+  return { library: "No photos match these filters.",
+    shots: "No screenshot candidates left. 🎉<br>Try a different “Find” preset or raise the search depth.",
+    art: "No artwork candidates left. 🎉<br>Try raising the search depth." }[mode];
+}
+async function loadMore() {
+  const m = M[mode];
+  if (m.items.length > m.limit) { m.limit += 300; renderGrid(); return; }
+  if (mode === "library" && m.nextPage) { await loadLibraryPage(); m.limit += 300; renderGrid(); }
+}
+function scrollFocus() {
+  const el = $("#view").querySelector(".card.focus, .group.focus");
+  el && el.scrollIntoView({ block: "nearest" });
+}
+function setFocus(i) {
+  const m = M[mode];
+  i = Math.max(0, Math.min(i, m.items.length - 1));
+  if (i >= m.limit - 20) { m.limit += 300; m.focus = i; renderGrid(); if (mode === "library" && m.nextPage && i > m.items.length - 50) loadMore(); return; }
+  const old = $("#view").querySelector(".card.focus"); old && old.classList.remove("focus");
+  m.focus = i;
+  const el = $("#view").querySelector(`.card[data-i="${i}"]`); el && el.classList.add("focus");
+  scrollFocus();
+  if (!$("#lightbox").hidden) openLightbox();
+  if (mode === "library" && m.nextPage && i > m.items.length - 60) loadMore();
+}
+function cols() {
+  const cards = $("#view").querySelectorAll(".card"); if (cards.length < 2) return 1;
+  const top = cards[0].offsetTop; let n = 0;
+  for (const c of cards) { if (c.offsetTop !== top) break; n++; }
+  return n;
+}
+function targets() {
+  const m = M[mode];
+  if (m.sel.size) return m.items.filter(it => m.sel.has(it.a.id));
+  return m.items[m.focus] ? [m.items[m.focus]] : [];
+}
+function updateCount() {
+  const m = M[mode]; const c = $("#toolbar .count");
+  if (c && m) c.textContent = `${m.items.length}${mode === "library" && m.nextPage ? "+" : ""} items${m.sel.size ? ` · ${m.sel.size} selected` : ""}`;
+}
+/* Remove acted-on items from a review list; returns a function that puts them back (for undo).
+   The focus stays on the photo you were on, or moves to the next one left if it was removed. */
+function removeItems(m, ids) {
+  const removed = []; let want = 0;
+  m.items = m.items.filter((it, i) => {
+    if (ids.has(it.a.id)) { removed.push([i, it]); return false; }
+    if (i < m.focus) want++;
+    return true;
+  });
+  m.sel.clear();
+  m.focus = Math.min(want, Math.max(0, m.items.length - 1));
+  // removed the last loaded photo while the library has more pages: go on to the next page once it's loaded
+  m.wantFocus = want > m.items.length - 1 && m.nextPage ? want : null;
+  const modeAt = mode;
+  return () => { for (const [i, it] of removed) m.items.splice(i, 0, it); if (mode === modeAt) render(); };
+}
+/* Update the grid in place after items were removed (no full re-render, so it's instant). */
+function patchGrid(m) {
+  const grid = $("#view .grid");
+  if (M[mode] !== m) return;
+  if (!grid || !m.items.length) {
+    render();
+    if (!$("#lightbox").hidden) openLightbox();   // closes it when nothing is left to show
+    return afterRemoval(m);
+  }
+  const live = new Set(m.items.map(it => it.a.id));
+  for (const c of [...grid.children]) if (!live.has(c.dataset.id)) c.remove();
+  const want = Math.min(m.limit, m.items.length), have = grid.children.length;
+  if (have < want) grid.insertAdjacentHTML("beforeend", m.items.slice(have, want).map((it, k) => cardHTML(it, have + k, m)).join(""));
+  let i = 0;
+  for (const c of grid.children) { c.dataset.i = i; c.classList.toggle("focus", i === m.focus); c.classList.toggle("sel", m.sel.has(c.dataset.id)); i++; }
+  scrollFocus(); updateCount();
+  if (!$("#lightbox").hidden) openLightbox();
+  afterRemoval(m);
+}
+/* Near the end of what's loaded in the library: fetch the next page, as moving there with the arrows does. */
+async function afterRemoval(m) {
+  if (m !== M.library || !m.nextPage || m.focus < m.items.length - 60) return;
+  await loadMore();
+  if (m.wantFocus != null && M[mode] === m) { const i = m.wantFocus; m.wantFocus = null; setFocus(i); }
+}
+function refreshCard(m, it) {
+  if (M[mode] !== m) return;
+  const i = m.items.indexOf(it), el = i >= 0 && $("#view").querySelector(`.card[data-id="${it.a.id}"]`);
+  if (el) el.outerHTML = cardHTML(it, i, m);
+}
+/* Network work runs strictly in order in the background; the screen never waits for it. */
+let netChain = Promise.resolve();
+function net(fn) { netChain = netChain.then(fn).catch(er => toast(er.message, true)); return netChain; }
+async function revertAll(steps) { for (const s of [...steps].reverse()) { try { await revertStep(s); } catch {} } }
+
+$("#view").addEventListener("click", e => {
+  if (mode === "dupes") return dupClick(e);
+  const c = e.target.closest(".card"); if (!c) return;
+  const m = M[mode], i = +c.dataset.i, id = m.items[i].a.id;
+  if (e.ctrlKey || e.metaKey) { m.sel.has(id) ? m.sel.delete(id) : m.sel.add(id); c.classList.toggle("sel"); }
+  else if (e.shiftKey) { const [a, b] = [Math.min(m.focus, i), Math.max(m.focus, i)]; for (let k = a; k <= b; k++) m.sel.add(m.items[k].a.id); renderGrid(); }
+  setFocus(i); updateCount();
+});
+$("#view").addEventListener("dblclick", e => { if (e.target.closest(".card, .dcard")) openLightbox(); });
+
+/* ---------- Library ---------- */
+async function loadLibraryPage() {
+  const m = M.library;
+  if (m.loading) return m.loading;   // already on its way: wait for the same page
+  if (!m.nextPage) return;
+  return m.loading = (async () => {
+    try {
+      const q = { page: m.nextPage, size: 500, withExif: true, order: "desc" };
+      if (settings.libType !== "ALL") q.type = settings.libType;
+      if (settings.libNotInAlbum) q.isNotInAlbum = true;
+      if (settings.libFav) q.isFavorite = true;
+      const res = await api("POST", "/search/metadata", q);
+      m.items.push(...res.assets.items.map(a => ({ a, added: new Set() })));
+      m.nextPage = res.assets.nextPage ? parseInt(res.assets.nextPage) : null;
+    } catch (e) { toast(e.message, true); m.nextPage = null; }
+    m.loading = null; m.loaded = true;
+  })();
+}
+async function reloadLibrary() {
+  Object.assign(M.library, { items: [], focus: 0, sel: new Set(), limit: 300, nextPage: 1, loaded: false });
+  renderGrid(); await loadLibraryPage(); renderGrid();
+}
+
+/* ---------- Screenshots ---------- */
+const SHOT_KINDS = {
+  all: { label: "All screenshots", q: ["a screenshot of a phone screen", "a screenshot of a computer screen", "a screenshot of a chat conversation", "a screenshot of a social media post", "a screenshot of an app interface"] },
+  chats: { label: "Chats & messages", q: ["a screenshot of a text message conversation", "a screenshot of a chat app"] },
+  social: { label: "Social posts & memes", q: ["a screenshot of a social media post", "a meme with text", "a screenshot of a tweet"] },
+  receipts: { label: "Receipts, tickets, QR codes", q: ["a screenshot of a receipt or order confirmation", "a screenshot of a ticket or boarding pass", "a QR code"] },
+  maps: { label: "Maps & directions", q: ["a screenshot of a map with directions"] },
+  ui: { label: "Settings, errors & app screens", q: ["a screenshot of a settings menu", "a screenshot of an error message", "a screenshot of a login screen"] },
+  web: { label: "Web pages & articles", q: ["a screenshot of a web page article", "a screenshot of a search results page"] },
+  custom: { label: "Custom search…", q: [] },
+};
+const SHOT_NAME = /screen[\s_-]?shot|screenshot|scrnli|screen[\s_-]?capture|snip|capture d.?écran|bildschirmfoto|schermata|captura/i;
+
+function shotSignals(a) {
+  const e = a.exifInfo || {}; const tags = []; let s = 0;
+  if (SHOT_NAME.test(a.originalFileName || "")) { s += 3; tags.push({ t: "filename", c: "acc" }); }
+  const png = /png$/i.test(a.originalMimeType || "") || /\.png$/i.test(a.originalFileName || "");
+  if (png) { s += 1; tags.push({ t: "PNG" }); }
+  if (!e.make && !e.model) { s += 1; tags.push({ t: "no camera" }); }
+  else { s -= 2; tags.push({ t: "camera", c: "warn" }); }
+  const w = e.exifImageWidth || a.width, h = e.exifImageHeight || a.height;
+  if (w && h) { const r = Math.max(w, h) / Math.min(w, h); if (r >= 1.9 && r <= 2.4) { s += 1; tags.push({ t: "phone shape" }); } }
+  if (e.latitude != null) { s -= 1; }
+  return { s, tags };
+}
+async function loadShots() {
+  const m = M.shots; Object.assign(m, { items: [], focus: 0, sel: new Set(), limit: 300, loaded: false });
+  renderGrid(); cancelFlag.stop = false;
+  const cand = new Map();
+  const add = (a, pts, tag) => { if (a.type !== "IMAGE") return; let c = cand.get(a.id); if (!c) cand.set(a.id, c = { a, ai: 0, aiTags: [] }); c.ai += pts; if (tag && !c.aiTags.some(t => t.t === tag)) c.aiTags.push({ t: tag, c: "good" }); };
+  try {
+    const kind = SHOT_KINDS[settings.shotsKind] || SHOT_KINDS.all;
+    let queries = kind.q;
+    if (settings.shotsKind === "custom") { const q = (settings.shotsCustom || "").trim(); if (!q) { m.loaded = true; renderGrid(); return toast("Type a custom search first"); } queries = [q]; }
+    const exclude = hidden("shots");
+    const al = albums.find(a => a.albumName === settings.shotsAlbum);
+    if (al) { const full = await api("GET", `/albums/${al.id}`); (full.assets || []).forEach(a => exclude.add(a.id)); }
+    if (settings.shotsKind === "all") {
+      for (const fn of ["screenshot", "screen shot", "screen_shot", "screenrecord", "scrnli", "capture"]) {
+        progress(`Searching filenames for “${fn}”…`, 0.05);
+        const r = await searchMetadata({ originalFileName: fn, type: "IMAGE" });
+        r.forEach(a => add(a, 0));
+      }
+    }
+    let qi = 0;
+    for (const q of queries) {
+      progress(`Smart search: “${q}”…`, 0.1 + 0.9 * (qi++ / queries.length));
+      const r = await searchSmart(q, settings.shotsDepth);
+      r.forEach((a, rank) => add(a, rank < settings.shotsDepth / 3 ? 2 : 1, "AI match"));
+    }
+    const items = [];
+    for (const c of cand.values()) {
+      if (exclude.has(c.a.id)) continue;
+      const sig = shotSignals(c.a);
+      const score = sig.s + Math.min(c.ai, 3);
+      const looksLikeShot = sig.tags.some(t => t.t === "filename") || (sig.s >= 1);
+      if (settings.shotsKind !== "all" && !looksLikeShot) continue;    // kind presets: keep only screenshot-like hits
+      if (settings.shotsStrong && score < 4) continue;
+      if (score < 1) continue;
+      items.push({ a: c.a, score, tags: [{ t: "score " + score, c: score >= 4 ? "good" : "warn" }, ...c.aiTags, ...sig.tags], added: new Set() });
+    }
+    items.sort((x, y) => y.score - x.score || (y.a.fileCreatedAt || "").localeCompare(x.a.fileCreatedAt || ""));
+    m.items = items;
+  } catch (e) { toast(e.message, true); }
+  progress(null); m.loaded = true; renderGrid();
+}
+function sortShots(trash) {
+  const m = M.shots, ts = targets(); if (!ts.length) return;
+  const assets = ts.map(t => t.a), ids = new Set(assets.map(a => a.id));
+  if (trash && assets.length >= 25 && !confirm(`Move ${assets.length} screenshots to the Immich trash?`)) return;
+  const rv = removeItems(m, ids); patchGrid(m);
+  toast(trash ? `🗑 ${assets.length} → trash` : `📱 ${assets.length} → ${settings.shotsAlbum}${settings.shotsArchive ? " (archived)" : ""}`);
+  net(async () => {
+    const steps = [];
+    try {
+      if (trash) steps.push(await trashAssets(assets));
+      else {
+        const al = await ensureAlbum(settings.shotsAlbum);
+        steps.push(await addToAlbum(al.id, assets));
+        if (settings.shotsArchive) steps.push(await setArchived(assets.map(a => a.id), true));
+        stats.sorted += assets.length;
+      }
+      pushUndo(trash ? `trashed ${assets.length}` : `sorted ${assets.length} into ${settings.shotsAlbum}`, steps, () => { if (!trash) stats.sorted -= assets.length; rv(); });
+      renderStats();
+    } catch (e) { await revertAll(steps); rv(); toast("Couldn't sort: " + e.message, true); }
+  });
+}
+
+/* ---------- Artwork ---------- */
+const ART_Q = {
+  classical: ["a classical oil painting", "a renaissance or baroque painting", "a painting hanging in a museum", "a marble sculpture or statue", "a watercolor painting", "a pencil or ink drawing on paper", "an impressionist painting"],
+  digital: ["digital art illustration", "anime or manga illustration", "fantasy concept art", "a 3D render", "pixel art", "a vector graphic illustration or logo", "an AI generated digital artwork"],
+};
+async function loadArt() {
+  const m = M.art; Object.assign(m, { items: [], focus: 0, sel: new Set(), limit: 300, loaded: false });
+  renderGrid(); cancelFlag.stop = false;
+  try {
+    const exclude = hidden("art");
+    for (const nm of [settings.artClassical, settings.artDigital]) {
+      const al = albums.find(a => a.albumName === nm);
+      if (al) { const full = await api("GET", `/albums/${al.id}`); (full.assets || []).forEach(a => exclude.add(a.id)); }
+    }
+    const cand = new Map(); const total = ART_Q.classical.length + ART_Q.digital.length; let qi = 0;
+    for (const cat of ["classical", "digital"]) for (const q of ART_Q[cat]) {
+      progress(`Smart search: “${q}”…`, qi++ / total);
+      const r = await searchSmart(q, settings.artDepth);
+      r.forEach((a, rank) => {
+        let c = cand.get(a.id); if (!c) cand.set(a.id, c = { a, classical: 0, digital: 0, hits: 0 });
+        c[cat] += 1 - rank / settings.artDepth; c.hits++;
+      });
+    }
+    const items = [];
+    for (const c of cand.values()) {
+      if (exclude.has(c.a.id)) continue;
+      const cat = c.classical >= c.digital ? "classical" : "digital";
+      const strength = Math.max(c.classical, c.digital);
+      if (settings.artFilter !== "all" && settings.artFilter !== cat) continue;
+      const tags = [{ t: cat === "classical" ? "🖼 classical" : "💻 digital", c: cat === "classical" ? "warn" : "acc" },
+        { t: `${c.hits} hit${c.hits > 1 ? "s" : ""}` }];
+      if (c.classical > 0.3 && c.digital > 0.3) tags.push({ t: "mixed" });
+      if (c.a.exifInfo?.make) tags.push({ t: "camera photo" });
+      items.push({ a: c.a, cat, strength, tags, added: new Set() });
+    }
+    items.sort((x, y) => y.strength - x.strength);
+    m.items = items;
+  } catch (e) { toast(e.message, true); }
+  progress(null); m.loaded = true; renderGrid();
+}
+function sortArt(cat) {
+  const m = M.art, ts = targets(); if (!ts.length) return;
+  const assets = ts.map(t => t.a), ids = new Set(assets.map(a => a.id));
+  const name = cat === "classical" ? settings.artClassical : settings.artDigital;
+  const rv = removeItems(m, ids); patchGrid(m);
+  toast(`${cat === "classical" ? "🖼" : "💻"} ${assets.length} → ${name}`);
+  net(async () => {
+    const steps = [];
+    try {
+      const al = await ensureAlbum(name);
+      steps.push(await addToAlbum(al.id, assets));
+      if (settings.artArchive) steps.push(await setArchived(assets.map(a => a.id), true));
+      stats.sorted += assets.length;
+      pushUndo(`sorted ${assets.length} into ${name}`, steps, () => { stats.sorted -= assets.length; rv(); });
+      renderStats();
+    } catch (e) { await revertAll(steps); rv(); toast("Couldn't sort: " + e.message, true); }
+  });
+}
+function notThis(modeName) {
+  const m = M[modeName], ts = targets(); if (!ts.length) return;
+  const ids = ts.map(t => t.a.id); hide(modeName, ids);
+  const rv = removeItems(m, new Set(ids));
+  pushUndo(`kept ${ids.length}`, [], () => { hide(modeName, ids, false); rv(); });
+  patchGrid(m);
+}
+
+/* ---------- shared grid actions ---------- */
+function hotkeyAlbum(n) {
+  const albumId = slots[n];
+  if (!albumId || !albums.some(a => a.id === albumId)) return toast(`Slot ${n} has no album yet – pick one in the left panel`, true);
+  let ts, m = null;
+  if (mode === "dupes") { const a = dupFocusAsset(); ts = a ? [{ a, added: new Set() }] : []; }
+  else ts = targets();
+  if (!ts.length) return;
+  if (mode !== "dupes") {
+    m = M[mode];
+    const single = !m.sel.size;
+    m.sel.clear();
+    $("#view").querySelectorAll(".card.sel").forEach(c => c.classList.remove("sel")); updateCount();
+    if (single && autoAdvance) setFocus(m.focus + 1);
+  }
+  net(async () => {
+    try {
+      const step = await addToAlbum(albumId, ts.map(t => t.a));
+      const was = step.ids.length;
+      ts.forEach(t => { t.added && t.added.add(n); m && refreshCard(m, t); });
+      slotCounts[n] = (slotCounts[n] || 0) + was; stats.added += was;
+      pushUndo(`added ${was} to ${albumName(albumId)}`, [step], () => { ts.forEach(t => t.added && t.added.delete(n)); slotCounts[n] -= was; stats.added -= was; render(); });
+      toast(was ? `✓ ${was} → ${albumName(albumId)}` : `Already in ${albumName(albumId)}`);
+      renderSlots(); renderStats();
+    } catch (e) { toast(`Couldn't add to ${albumName(albumId)}: ${e.message}`, true); }
+  });
+}
+function trashTargets() {
+  const m = M[mode], ts = targets(); if (!ts.length) return;
+  const assets = ts.map(t => t.a);
+  if (assets.length >= 25 && !confirm(`Move ${assets.length} items to the Immich trash?`)) return;
+  // drop it from the screen right away; the focus lands on the next photo
+  const rv = removeItems(m, new Set(assets.map(a => a.id))); patchGrid(m);
+  toast(`🗑 ${assets.length} → Immich trash (Z to undo)`);
+  net(async () => {
+    try { const step = await trashAssets(assets); pushUndo(`trashed ${assets.length}`, [step], rv); renderStats(); }
+    catch (e) { rv(); toast("Couldn't move to trash: " + e.message, true); }
+  });
+}
+
+/* =====================================================================
+   Duplicates
+   ===================================================================== */
+const DUP = { groups: [], gi: 0, ci: 0, loaded: false, limit: 60 };
+function quality(a) {
+  const e = a.exifInfo || {};
+  return [(e.exifImageWidth || a.width || 0) * (e.exifImageHeight || a.height || 0), e.fileSizeInByte || 0,
+    (e.make ? 1 : 0) + (e.latitude != null ? 1 : 0) + (e.dateTimeOriginal ? 1 : 0) + (a.isFavorite ? 1 : 0),
+    -Date.parse(a.fileCreatedAt || a.localDateTime || 0) || 0];
+}
+const cmpQ = (x, y) => { const a = quality(x), b = quality(y); for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return b[i] - a[i]; return 0; };
+
+function evalGroup(g) {
+  g.assets.sort(cmpQ);
+  const th = settings.threshold / 100, best = hashMem.get(g.assets[0].id);
+  g.sims = g.assets.map((a, i) => i === 0 ? 1 : similarity(best, hashMem.get(a.id)));
+  g.keep = new Set([g.assets[0].id]);
+  g.below = new Set();
+  g.assets.forEach((a, i) => { if (i && (g.sims[i] == null || g.sims[i] < th)) { g.keep.add(a.id); g.below.add(a.id); } });
+  const others = g.sims.slice(1).filter(s => s != null);
+  g.sim = others.length ? Math.max(...others) : 0;
+  g.visible = g.sims.some((s, i) => i && s != null && s >= th);
+}
+const visibleGroups = () => DUP.groups.filter(g => g.visible);
+
+async function hashAll(assets, label) {
+  const todo = assets.filter(a => !hashMem.has(a.id));
+  let t0 = Date.now();
+  await pool(todo, 8, a => getHash(a), (d, n) => { if (Date.now() - t0 > 150 || d === n) { t0 = Date.now(); progress(`${label}: ${d}/${n}`, d / n); } });
+}
+
+async function loadDupes() {
+  Object.assign(DUP, { groups: [], gi: 0, ci: 0, loaded: false, limit: 60 });
+  renderDupes(); cancelFlag.stop = false;
+  try {
+    if (settings.dupSource === "immich") {
+      progress("Fetching Immich duplicate groups…", 0);
+      const raw = await api("GET", "/duplicates") || [];
+      DUP.groups = raw.filter(g => g.assets && g.assets.length > 1).map(g => ({ key: "im:" + g.duplicateId, duplicateId: g.duplicateId, source: "immich", assets: g.assets }));
+      await hashAll(DUP.groups.flatMap(g => g.assets), "Comparing pixels");
+    } else {
+      progress("Listing all photos…", 0);
+      const all = await searchMetadata({ type: "IMAGE" }, Infinity, (n, t) => progress(`Listing photos… ${n}${t ? "/" + t : ""}`, 0));
+      await hashAll(all, "Fingerprinting photos (cached after first run)");
+      DUP.all = all;
+      DUP.groups = groupByHash(all);
+    }
+    DUP.groups.forEach(evalGroup);
+  } catch (e) { toast(e.message, true); }
+  progress(null); DUP.loaded = true; renderDupes();
+}
+
+function groupByHash(all) {
+  const th = Math.max(settings.threshold, 97.3) / 100;
+  const maxD = Math.floor((1 - th) * 256);                   // ≤7 → pigeonhole over 8 × 32-bit chunks is exact
+  const dismissed = new Set(store.get("dismissedPairs", []));
+  const list = all.filter(a => hashMem.has(a.id) && !isFlat(hashMem.get(a.id)));
+  const parent = list.map((_, i) => i);
+  const find = i => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+  const buckets = Array.from({ length: 8 }, () => new Map());
+  list.forEach((a, i) => {
+    const h = hashMem.get(a.id);
+    const seen = new Set();
+    for (let c = 0; c < 8; c++) {
+      const key = h.h[c]; let b = buckets[c].get(key);
+      if (!b) buckets[c].set(key, b = []);
+      for (const j of b) {
+        if (seen.has(j) || b.length > 3000) continue; seen.add(j);
+        const o = hashMem.get(list[j].id);
+        if (Math.abs(Math.log(h.r / o.r)) > 0.03) continue;
+        if (hamming(h.h, o.h) > maxD) continue;
+        if (dismissed.has(pairKey(a.id, list[j].id))) continue;
+        parent[find(i)] = find(j);
+      }
+      b.push(i);
+    }
+  });
+  const groups = new Map();
+  list.forEach((a, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(a); });
+  return [...groups.values()].filter(g => g.length > 1).map(assets => ({ key: "sc:" + assets.map(a => a.id).sort().join(","), source: "scan", assets }));
+}
+const pairKey = (a, b) => a < b ? a + "|" + b : b + "|" + a;
+
+function dcardHTML(g, a, i, gFocused) {
+  const e = a.exifInfo || {}, s = g.sims[i];
+  const keep = g.keep.has(a.id), below = g.below.has(a.id);
+  const cls = ["dcard", keep ? (below ? "keep below" : "keep") : "trash"];
+  if (gFocused && i === DUP.ci) cls.push("focus");
+  const w = e.exifImageWidth || a.width, h = e.exifImageHeight || a.height;
+  return `<div class="${cls.join(" ")}" data-ci="${i}">
+    <img loading="lazy" src="${gFocused ? previewUrl(a.id) : thumbUrl(a.id)}" alt="">
+    <span class="tag">${keep ? (below ? "KEEP · differs" : "KEEP") : "TRASH"}</span>
+    ${i ? `<span class="simv">${s == null ? "—" : (s * 100).toFixed(1) + "%"}</span>` : ""}
+    <div class="meta">
+      <div class="fn" title="${esc(a.originalPath || a.originalFileName)}">${esc(a.originalFileName)}</div>
+      ${i === 0 ? '<div class="best">★ best quality</div>' : ""}
+      <div>${w && h ? `${w}×${h}` : "?"} · ${fmtSize(e.fileSizeInByte)}</div>
+      <div>${esc(fmtDate(e.dateTimeOriginal || a.fileCreatedAt))}</div>
+      <div>${esc([e.make, e.model].filter(Boolean).join(" ") || "no camera info")}${e.latitude != null ? " · 📍" : ""}</div>
+    </div></div>`;
+}
+function renderDupes() {
+  updateDupToolbar();
+  const vg = visibleGroups();
+  if (!vg.length) {
+    $("#view").innerHTML = `<div class="empty">${DUP.loaded ? (DUP.groups.length
+      ? `No groups at ≥ ${settings.threshold}% similarity. Lower the threshold to see near-matches.`
+      : settings.dupSource === "immich"
+        ? `Immich reports no duplicates.<br>Make sure the <b>Duplicate Detection</b> job has run (Administration → Jobs),<br>or switch Source to <b>Deep scan</b> to fingerprint every photo here.`
+        : "No duplicates found. 🎉") : "Loading…"}</div>`;
+    return;
+  }
+  DUP.gi = Math.min(DUP.gi, vg.length - 1);
+  if (DUP.gi >= DUP.limit - 5) DUP.limit = DUP.gi + 60;
+  const g0 = vg[DUP.gi]; DUP.ci = Math.min(DUP.ci, g0.assets.length - 1);
+  $("#view").innerHTML = vg.slice(0, DUP.limit).map((g, gi) => groupHTML(g, gi, vg.length)).join("")
+    + (vg.length > DUP.limit ? `<div class="empty">${vg.length - DUP.limit} more groups – keep going with ↓</div>` : "");
+  scrollFocus();
+}
+function groupHTML(g, gi, total) {
+  const f = gi === DUP.gi, nTrash = g.assets.length - g.keep.size;
+  return `<div class="group ${f ? "focus" : ""}" data-gi="${gi}">
+    <div class="ghead"><b>Group ${gi + 1}/${total}</b><span>${g.assets.length} copies · up to ${(g.sim * 100).toFixed(1)}% identical · ${g.source === "immich" ? "Immich" : "deep scan"}</span>
+      <span class="sp"></span>
+      ${f ? `<button class="primary" data-act="apply">Keep marked, trash ${nTrash} (K)</button><button data-act="notdup">Not duplicates (N)</button>` : ""}</div>
+    <div class="gcards">${g.assets.map((a, i) => dcardHTML(g, a, i, f)).join("")}</div></div>`;
+}
+/* Move the focus to another group by redrawing only the two groups involved. */
+function dupGoGroup(gi) {
+  const vg = visibleGroups(), old = DUP.gi;
+  if (gi < 0 || gi >= vg.length || gi === old) return;
+  DUP.gi = gi; DUP.ci = 0;
+  if (gi >= DUP.limit - 5) return renderDupes();
+  for (const k of [old, gi]) { const el = $("#view").querySelector(`.group[data-gi="${k}"]`); if (el) el.outerHTML = groupHTML(vg[k], k, vg.length); }
+  scrollFocus();
+}
+function dupGoCopy(ci) {
+  const g = visibleGroups()[DUP.gi]; if (!g) return;
+  DUP.ci = (ci + g.assets.length) % g.assets.length;
+  const gEl = $("#view").querySelector(".group.focus"); if (!gEl) return renderDupes();
+  gEl.querySelectorAll(".dcard").forEach(c => c.classList.toggle("focus", +c.dataset.ci === DUP.ci));
+  scrollFocus();
+}
+function updateDupToolbar() {
+  const c = $("#toolbar .count"); if (!c) return;
+  const vg = visibleGroups();
+  const n = vg.reduce((s, g) => s + g.assets.length - g.keep.size, 0);
+  c.textContent = `${vg.length} groups · ${n} to trash`;
+  const b = $("#resolveAll"); if (b) b.disabled = !vg.length;
+}
+const dupFocusAsset = () => { const g = visibleGroups()[DUP.gi]; return g && g.assets[DUP.ci]; };
+function dupClick(e) {
+  const btn = e.target.closest("button[data-act]");
+  if (btn) return btn.dataset.act === "apply" ? applyGroup() : notDuplicates();
+  const gEl = e.target.closest(".group"); if (!gEl) return;
+  const gi = +gEl.dataset.gi, cEl = e.target.closest(".dcard");
+  if (gi !== DUP.gi) { DUP.gi = gi; DUP.ci = cEl ? +cEl.dataset.ci : 0; return renderDupes(); }
+  if (cEl) { DUP.ci = +cEl.dataset.ci; toggleKeep(); }
+}
+function toggleKeep() {
+  const g = visibleGroups()[DUP.gi]; if (!g) return;
+  const a = g.assets[DUP.ci];
+  if (g.keep.has(a.id)) { if (g.keep.size > 1) g.keep.delete(a.id); else return toast("At least one copy must be kept"); }
+  else g.keep.add(a.id);
+  renderDupes();
+}
+async function resolveGroup(g) {
+  const keepers = g.assets.filter(a => g.keep.has(a.id));
+  const losers = g.assets.filter(a => !g.keep.has(a.id));
+  if (!losers.length) return [];
+  const primary = keepers[0];
+  const steps = [];
+  // carry album memberships and favourite over to the copy you keep
+  const albumIds = new Set();
+  for (const a of losers) {
+    try { (await api("GET", `/albums?assetId=${a.id}`) || []).forEach(al => albumIds.add(al.id)); } catch {}
+  }
+  for (const id of albumIds) { try { steps.push(await addToAlbum(id, [primary])); } catch {} }
+  if (losers.some(a => a.isFavorite) && !primary.isFavorite) steps.push(await setFavorite([primary.id], true));
+  steps.push(await trashAssets(losers));
+  if (g.source === "immich") await clearDuplicateId(keepers.map(a => a.id));
+  return steps;
+}
+function applyGroup() {
+  const g = visibleGroups()[DUP.gi]; if (!g) return;
+  const idx = DUP.groups.indexOf(g);
+  DUP.groups.splice(idx, 1); DUP.ci = 0; renderDupes();
+  toast(`Kept ${g.keep.size}, trashed ${g.assets.length - g.keep.size}`);
+  net(async () => {
+    try {
+      const steps = await resolveGroup(g);
+      stats.dupGroups++;
+      pushUndo(`resolved a duplicate group`, steps, () => { stats.dupGroups--; DUP.groups.push(g); evalGroup(g); renderDupes(); });
+      renderStats();
+    } catch (e) { DUP.groups.splice(Math.min(idx, DUP.groups.length), 0, g); if (mode === "dupes") renderDupes(); toast("Couldn't resolve group: " + e.message, true); }
+  });
+}
+function notDuplicates() {
+  const g = visibleGroups()[DUP.gi]; if (!g) return;
+  const idx = DUP.groups.indexOf(g);
+  DUP.groups.splice(idx, 1); DUP.ci = 0; renderDupes();
+  toast("Marked as not duplicates");
+  if (g.source !== "immich") {
+    const d = new Set(store.get("dismissedPairs", []));
+    for (let i = 0; i < g.assets.length; i++) for (let j = i + 1; j < g.assets.length; j++) d.add(pairKey(g.assets[i].id, g.assets[j].id));
+    store.set("dismissedPairs", [...d]);
+    return;
+  }
+  net(async () => {
+    try { await clearDuplicateId(g.assets.map(a => a.id)); }
+    catch (e) { DUP.groups.splice(Math.min(idx, DUP.groups.length), 0, g); if (mode === "dupes") renderDupes(); toast(e.message, true); }
+  });
+}
+async function resolveAll() {
+  const vg = visibleGroups(); if (!vg.length) return;
+  const n = vg.reduce((s, g) => s + g.assets.length - g.keep.size, 0);
+  if (!confirm(`Resolve all ${vg.length} groups shown at ≥ ${settings.threshold}%?\n\nKeeps the marked copy in each group (best quality by default) and moves ${n} copies to the Immich trash. Album memberships and favourites are carried over. You can restore from Immich's trash.`)) return;
+  cancelFlag.stop = false; const allSteps = [], done = [];
+  for (let i = 0; i < vg.length && !cancelFlag.stop; i++) {
+    progress(`Resolving ${i + 1}/${vg.length}…`, i / vg.length);
+    try { allSteps.push(...await resolveGroup(vg[i])); done.push(vg[i]); stats.dupGroups++; }
+    catch (e) { toast(e.message, true); break; }
+  }
+  done.forEach(g => DUP.groups.splice(DUP.groups.indexOf(g), 1));
+  pushUndo(`resolved ${done.length} duplicate groups`, allSteps, () => { stats.dupGroups -= done.length; done.forEach(g => { DUP.groups.push(g); evalGroup(g); }); renderDupes(); });
+  progress(null); DUP.gi = 0; DUP.ci = 0; renderDupes(); renderStats();
+  toast(`Resolved ${done.length} groups`);
+}
+
+/* =====================================================================
+   Lightbox / help
+   ===================================================================== */
+function currentAsset() { return mode === "dupes" ? dupFocusAsset() : (M[mode].items[M[mode].focus] || {}).a; }
+function openLightbox() {
+  const a = currentAsset(); if (!a) return closeLightbox();
+  const e = a.exifInfo || {};
+  showLbImage(a);
+  let extra = "";
+  if (mode === "dupes") { const g = visibleGroups()[DUP.gi]; const s = g.sims[DUP.ci]; extra = `<span>copy ${DUP.ci + 1}/${g.assets.length} · ${g.keep.has(a.id) ? "<b style='color:var(--good)'>KEEP</b>" : "<b style='color:var(--bad)'>TRASH</b>"}${DUP.ci ? ` · ${(s * 100).toFixed(1)}%` : " · best"}</span>`; }
+  $("#lbinfo").innerHTML = `<b>${esc(a.originalFileName)}</b>${extra}<span>${e.exifImageWidth || "?"}×${e.exifImageHeight || "?"} · ${fmtSize(e.fileSizeInByte)}</span>
+    <span>${esc(fmtDate(e.dateTimeOriginal || a.fileCreatedAt))}</span><span>${esc([e.make, e.model].filter(Boolean).join(" "))}</span>
+    <span style="margin-left:auto">←/→ browse · Esc close</span>`;
+  $("#lightbox").hidden = false;
+}
+const closeLightbox = () => { $("#lightbox").hidden = true; $("#lbimg").removeAttribute("src"); };
+const pre = new Map();   // preview url -> Image, most recent last
+function preload(url) {
+  let im = pre.get(url);
+  if (im) { pre.delete(url); pre.set(url, im); return im; }
+  im = new Image(); im.decoding = "async"; im.src = url; pre.set(url, im);
+  if (pre.size > 40) pre.delete(pre.keys().next().value);
+  return im;
+}
+const ready = im => im.complete && im.naturalWidth > 0;
+function showLbImage(a) {
+  const img = $("#lbimg"), url = previewUrl(a.id), im = preload(url);
+  if (ready(im)) img.src = url;
+  else {
+    img.src = thumbUrl(a.id);   // already cached from the grid, so something shows immediately
+    im.onload = () => { if (!$("#lightbox").hidden && currentAsset()?.id === a.id) img.src = url; };
+  }
+  // fetch the neighbours now so the next arrow press is instant
+  let near = [];
+  if (mode === "dupes") { const vg = visibleGroups(), g = vg[DUP.gi]; near = [...(g ? g.assets : []), ...((vg[DUP.gi + 1] || {}).assets || []).slice(0, 2)]; }
+  else { const m = M[mode]; near = [1, -1, 2, 3].map(d => m.items[m.focus + d]).filter(Boolean).map(it => it.a); }
+  near.forEach(x => x.id !== a.id && preload(previewUrl(x.id)));
+}
+$("#lightbox").onclick = closeLightbox;
+
+const KEYS = {
+  common: [["1–9", "add to hotkey album"], ["Z", "undo last action"], ["?", "all shortcuts"]],
+  library: [["← → ↑ ↓", "move"], ["Space", "select / unselect"], ["Ctrl+A", "select all loaded"], ["Enter", "view large"], ["Del", "move to Immich trash"], ["Esc", "clear selection"]],
+  shots: [["S", "sort into screenshot album"], ["Del", "trash (junk)"], ["X", "not a screenshot / keep"], ["Space", "select"], ["Ctrl+A", "select all shown"], ["Enter", "view large"]],
+  art: [["C", "→ classical art album"], ["D", "→ digital art album"], ["X", "not art"], ["Del", "trash"], ["Space", "select"], ["Enter", "view large"]],
+  backups: [],
+  dupes: [["↑ ↓", "previous / next group"], ["← →", "move between copies"], ["Space", "toggle keep / trash"], ["K", "apply: keep marked, trash rest"], ["N", "not duplicates"], ["Enter", "view large (flip with ← →)"], ["Del", "trash just this copy"]],
+};
+function renderModeKeys() {
+  $("#modeKeys").innerHTML = [...KEYS[mode], ...KEYS.common].map(([k, d]) => `<kbd>${k}</kbd><span>${d}</span>`).join("");
+}
+function showHelp() {
+  const sec = (t, k) => `<h4>${t}</h4><div class="keys">${KEYS[k].map(([a, b]) => `<kbd>${a}</kbd><span>${b}</span>`).join("")}</div>`;
+  $("#helpBox").innerHTML = `<h2>Keyboard shortcuts</h2>${sec("Everywhere", "common")}${sec("Library", "library")}${sec("Duplicates", "dupes")}${sec("Screenshots", "shots")}${sec("Artwork", "art")}
+    <h4>Mouse</h4><div class="keys"><kbd>click</kbd><span>focus (in duplicates: toggle keep)</span><kbd>Ctrl+click</kbd><span>add to selection</span><kbd>Shift+click</kbd><span>select range</span><kbd>dbl-click</kbd><span>view large</span></div>
+    <p style="color:var(--dim)">Hotkeys apply to the selection if there is one, otherwise to the focused photo. Deletions go to Immich's trash (restorable) and are logged so <code>sync_backups.py</code> can clean your other backups.</p>
+    <p><button onclick="document.getElementById('help').hidden=true">Close</button></p>`;
+  $("#help").hidden = false;
+}
+$("#help").onclick = e => { if (e.target.id === "help") $("#help").hidden = true; };
+$("#helpBtn").onclick = showHelp;
+$("#undoBtn").onclick = undo;
+
+/* =====================================================================
+   Toolbars & mode switching
+   ===================================================================== */
+function bindSetting(id, key, after, kind = "value") {
+  const el = document.getElementById(id); if (!el) return;
+  if (kind === "checked") el.checked = !!settings[key]; else el.value = settings[key];
+  el.onchange = () => { settings[key] = kind === "checked" ? el.checked : (el.type === "number" || el.type === "range" ? +el.value : el.value); saveSettings(); el.blur(); after && after(); };
+}
+function renderToolbar() {
+  const tb = $("#toolbar");
+  const size = `<label title="Thumbnail size">Size <input type="range" id="cellSize" min="90" max="340" step="10" style="width:90px"></label>`;
+  if (mode === "library") {
+    tb.innerHTML = `<label>Show <select id="libType"><option value="IMAGE">Photos</option><option value="VIDEO">Videos</option><option value="ALL">Photos + videos</option></select></label>
+      <label><input type="checkbox" id="libNotInAlbum"> not in any album</label>
+      <label><input type="checkbox" id="libFav"> favourites only</label>
+      <button id="reload">Reload</button><span class="sp"></span><span class="count"></span>${size}`;
+    bindSetting("libType", "libType", reloadLibrary); bindSetting("libNotInAlbum", "libNotInAlbum", reloadLibrary, "checked");
+    bindSetting("libFav", "libFav", reloadLibrary, "checked"); $("#reload").onclick = reloadLibrary;
+  } else if (mode === "shots") {
+    tb.innerHTML = `<label>Find <select id="shotsKind">${Object.entries(SHOT_KINDS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("")}</select></label>
+      <input type="text" id="shotsCustom" placeholder="e.g. a screenshot of a bank app" style="width:220px;${settings.shotsKind === "custom" ? "" : "display:none"}">
+      <label title="How many smart-search results per query">Depth <input type="number" id="shotsDepth" min="50" max="2000" step="50" style="width:70px"></label>
+      <label><input type="checkbox" id="shotsStrong"> strong matches only</label>
+      <button id="scan" class="primary">Search</button>
+      <label title="Album that S sorts into">Album <input type="text" id="shotsAlbum" style="width:120px"></label>
+      <label title="Archiving hides them from the main Immich timeline but keeps them"><input type="checkbox" id="shotsArchive"> also archive</label>
+      <span class="sp"></span><span class="count"></span>${size}`;
+    bindSetting("shotsKind", "shotsKind", () => { $("#shotsCustom").style.display = settings.shotsKind === "custom" ? "" : "none"; if (settings.shotsKind !== "custom") loadShots(); });
+    bindSetting("shotsCustom", "shotsCustom", loadShots); bindSetting("shotsDepth", "shotsDepth");
+    bindSetting("shotsStrong", "shotsStrong", loadShots, "checked"); bindSetting("shotsAlbum", "shotsAlbum");
+    bindSetting("shotsArchive", "shotsArchive", null, "checked"); $("#scan").onclick = loadShots;
+  } else if (mode === "art") {
+    tb.innerHTML = `<label>Show <select id="artFilter"><option value="all">All art</option><option value="classical">Classical-leaning</option><option value="digital">Digital-leaning</option></select></label>
+      <label title="Smart-search results per query">Depth <input type="number" id="artDepth" min="50" max="2000" step="50" style="width:70px"></label>
+      <button id="scan" class="primary">Search</button>
+      <label><kbd>C</kbd> <input type="text" id="artClassical" style="width:120px"></label>
+      <label><kbd>D</kbd> <input type="text" id="artDigital" style="width:120px"></label>
+      <label><input type="checkbox" id="artArchive"> also archive</label>
+      <span class="sp"></span><span class="count"></span>${size}`;
+    bindSetting("artFilter", "artFilter", loadArt); bindSetting("artDepth", "artDepth");
+    bindSetting("artClassical", "artClassical"); bindSetting("artDigital", "artDigital");
+    bindSetting("artArchive", "artArchive", null, "checked"); $("#scan").onclick = loadArt;
+  } else if (mode === "dupes") {
+    tb.innerHTML = `<label>Source <select id="dupSource"><option value="immich">Immich duplicate groups</option><option value="scan">Deep scan – fingerprint every photo</option></select></label>
+      <label title="Pixel-fingerprint similarity a copy must reach to be marked TRASH">Match ≥ <input type="range" id="threshold" min="90" max="100" step="0.1" style="width:130px"> <b id="thv"></b></label>
+      <button id="scan">Rescan</button>
+      <button id="resolveAll" class="danger">Resolve all shown…</button>
+      <span class="sp"></span><span class="count"></span>`;
+    bindSetting("dupSource", "dupSource", loadDupes);
+    const th = $("#threshold"); th.value = settings.threshold; $("#thv").textContent = settings.threshold + "%";
+    th.oninput = () => { $("#thv").textContent = (+th.value).toFixed(1) + "%"; };
+    th.onchange = () => {
+      settings.threshold = +th.value; saveSettings(); th.blur();
+      if (settings.dupSource === "scan" && DUP.all) DUP.groups = groupByHash(DUP.all);
+      DUP.groups.forEach(evalGroup); DUP.gi = 0; DUP.ci = 0; renderDupes();
+    };
+    $("#scan").onclick = loadDupes; $("#resolveAll").onclick = resolveAll;
+  }
+  const cs = $("#cellSize");
+  if (cs) { cs.value = settings.cell; cs.oninput = () => { settings.cell = +cs.value; document.documentElement.style.setProperty("--cell", cs.value + "px"); }; cs.onchange = () => { saveSettings(); cs.blur(); }; }
+}
+
+/* =====================================================================
+   Backups – apply this clean-up to other folders / drives
+   ===================================================================== */
+const BK = { folder: store.get("bkFolder", ""), fromTrash: store.get("bkTrash", false), result: null, busy: false };
+function renderBackups() {
+  const r = BK.result;
+  let res = "";
+  if (r && r.undo) res = `<div class="panel"><h3>Undo</h3><p>${esc(r.message)}</p></div>`;
+  else if (r) {
+    const n = r.matches.length;
+    res = `<div class="panel"><h3>${r.applied ? `Moved ${n} file${n === 1 ? "" : "s"} to quarantine` : n ? `Found ${n} cop${n === 1 ? "y" : "ies"} of photos you deleted` : "Nothing to clean here"}</h3>
+      <p class="dim">${r.message ? esc(r.message) + "<br>" : ""}Looked for ${r.targets} deleted item${r.targets === 1 ? "" : "s"} across ${r.scanned} media files.</p>
+      ${n ? `<div class="filelist">${r.matches.slice(0, 500).map(m => esc(m.file)).join("<br>")}${n > 500 ? `<br>…and ${n - 500} more` : ""}</div>` : ""}
+      <div class="row" style="margin-top:12px">
+        ${n && !r.applied ? `<button class="primary" id="bkApply">Move ${n} to quarantine folder</button><span class="dim small">Nothing is deleted. They go to <code>${esc(r.quarantine)}</code></span>` : ""}
+        ${r.applied ? `<button id="bkOpen">Open quarantine folder</button><button id="bkUndo">Undo – put them back</button>
+           <span class="dim small">Check the folder, then delete it yourself when you're happy.</span>` : ""}
+      </div></div>`;
+  }
+  $("#view").innerHTML = `<div class="panel"><h3>Clean another backup</h3>
+    <p class="dim">Everything you delete here goes to Immich's trash and is noted by its fingerprint (SHA1).
+      Choose an old backup folder or drive. The app finds <b>exact copies</b> of those files and moves them to a
+      quarantine folder inside it, so you don't have to review that backup again.</p>
+    <div class="row"><input type="text" id="bkFolder" placeholder="D:\\Backups\\Phone 2021" value="${esc(BK.folder)}">
+      ${window.pywebview ? '<button id="bkBrowse">Browse…</button>' : ""}</div>
+    <div class="row"><label><input type="checkbox" id="bkTrash" ${BK.fromTrash ? "checked" : ""}> also include everything in Immich's trash (deleted in Immich itself)</label></div>
+    <div class="row"><button class="primary" id="bkScan" ${BK.busy ? "disabled" : ""}>${BK.busy ? "Scanning…" : "Find copies (no changes yet)"}</button>
+      <button id="bkUndo2" ${BK.busy ? "disabled" : ""}>Undo a previous clean of this folder</button></div>
+  </div>${res}`;
+  const f = $("#bkFolder"); f.onchange = () => { BK.folder = f.value.trim(); store.set("bkFolder", BK.folder); };
+  $("#bkTrash").onchange = e => { BK.fromTrash = e.target.checked; store.set("bkTrash", BK.fromTrash); };
+  $("#bkScan").onclick = () => runSync(false);
+  $("#bkUndo2").onclick = undoSync;
+  if ($("#bkBrowse")) $("#bkBrowse").onclick = async () => { const p = await window.pywebview.api.pick_folder(); if (p) { BK.folder = p; store.set("bkFolder", p); BK.result = null; renderBackups(); } };
+  if ($("#bkApply")) $("#bkApply").onclick = () => runSync(true);
+  if ($("#bkOpen")) $("#bkOpen").onclick = () => local("POST", "/local/open", { path: BK.result.quarantine }).catch(e => toast(e.message, true));
+  if ($("#bkUndo")) $("#bkUndo").onclick = undoSync;
+}
+async function runSync(apply) {
+  BK.folder = ($("#bkFolder").value || "").trim(); store.set("bkFolder", BK.folder);
+  if (!BK.folder) return toast("Choose a folder first", true);
+  if (apply && !confirm(`Move ${BK.result.matches.length} files out of\n${BK.folder}\ninto its _immich_cleaned quarantine folder?`)) return;
+  BK.busy = true; renderBackups(); progress(apply ? "Moving files…" : "Scanning folder (hashing photos)…", 0.5);
+  try { BK.result = await local("POST", "/local/sync", { folder: BK.folder, apply, fromTrash: BK.fromTrash }); }
+  catch (e) { toast(e.message, true); }
+  BK.busy = false; progress(null); if (mode === "backups") renderBackups();
+}
+async function undoSync() {
+  BK.folder = ($("#bkFolder").value || "").trim();
+  if (!BK.folder) return toast("Choose a folder first", true);
+  try { const r = await local("POST", "/local/sync-undo", { folder: BK.folder }); BK.result = { undo: true, ...r }; }
+  catch (e) { toast(e.message, true); }
+  renderBackups();
+}
+
+/* =====================================================================
+   Connection setup
+   ===================================================================== */
+function showSetup(cfg, firstRun) {
+  $("#setUrl").value = cfg.immich_url || "";
+  $("#setKey").value = "";
+  $("#setKey").placeholder = cfg.hasKey ? "(saved – leave empty to keep it)" : "paste the key here";
+  $("#setErr").textContent = "";
+  $("#setCancel").hidden = !!firstRun;
+  $("#setup").hidden = false;
+  setTimeout(() => (cfg.immich_url ? $("#setKey") : $("#setUrl")).focus(), 50);
+}
+$("#setCancel").onclick = () => { $("#setup").hidden = true; };
+$("#setSave").onclick = async () => {
+  const b = $("#setSave"); b.disabled = true; b.textContent = "Testing…"; $("#setErr").textContent = "";
+  try {
+    const r = await local("POST", "/local/config", { immich_url: $("#setUrl").value, api_key: $("#setKey").value });
+    $("#setKey").value = ""; $("#setup").hidden = true;
+    toast(`Connected as ${r.name}`);
+    connect();
+  } catch (e) { $("#setErr").textContent = e.message; }
+  b.disabled = false; b.textContent = "Test & save";
+};
+["#setUrl", "#setKey"].forEach(s => $(s).addEventListener("keydown", e => { if (e.key === "Enter") $("#setSave").click(); }));
+$("#setupBtn").onclick = async () => showSetup(await local("GET", "/local/config"), false);
+
+function render() { if (mode === "dupes") renderDupes(); else if (mode === "backups") renderBackups(); else renderGrid(); }
+async function setMode(m) {
+  mode = m; store.set("mode", m); closeLightbox();
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.mode === m));
+  renderToolbar(); renderModeKeys();
+  if (m === "backups") { $("#toolbar").innerHTML = `<span class="dim">Apply what you deleted in Immich to old backup folders and drives.</span>`; return renderBackups(); }
+  if (m === "dupes") { if (!DUP.loaded) await loadDupes(); else renderDupes(); return; }
+  const st = M[m];
+  if (!st.loaded) { if (m === "library") await reloadLibrary(); if (m === "shots") await loadShots(); if (m === "art") await loadArt(); }
+  else renderGrid();
+}
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { b.blur(); setMode(b.dataset.mode); });
+$("#autoAdvance").checked = autoAdvance;
+$("#autoAdvance").onchange = e => { autoAdvance = e.target.checked; store.set("autoAdvance", autoAdvance); e.target.blur(); };
+
+/* =====================================================================
+   Keyboard
+   ===================================================================== */
+/* Keys act on the screen immediately. Anything that talks to Immich is queued in order on
+   netChain (see net()), so fast typing (1, 1, →, Del, Z…) never races the server or waits on it. */
+const OUR_KEYS = /^(Arrow\w+|Home|End|PageUp|PageDown|Enter|Delete|Backspace|Escape| |[1-9]|[zvjknsxcd?])$/i;
+document.addEventListener("keydown", e => {
+  const tag = (e.target.tagName || "").toLowerCase();
+  if (tag === "input" && e.target.type === "text" || tag === "textarea" || tag === "select" || tag === "input" && e.target.type === "number") return;
+  if (!$("#setup").hidden || mode === "backups") return;
+  const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+  if ((plain && OUR_KEYS.test(e.key)) || ((e.ctrlKey || e.metaKey) && /^[az]$/i.test(e.key))) e.preventDefault();
+  else return;
+  try { handleKey(e); } catch (er) { toast(er.message, true); }
+});
+function handleKey(e) {
+  const k = e.key, lower = k.length === 1 ? k.toLowerCase() : k;
+  if (!$("#help").hidden) { if (k === "Escape" || k === "?") $("#help").hidden = true; return; }
+  if (k === "?") return showHelp();
+  if (lower === "z" && !e.altKey) { e.preventDefault(); net(undo); return; }
+  if (/^[1-9]$/.test(k) && !e.ctrlKey && !e.altKey) { e.preventDefault(); return hotkeyAlbum(k); }
+  const lb = !$("#lightbox").hidden;
+  if (k === "Escape") { if (lb) return closeLightbox(); if (mode !== "dupes") { M[mode].sel.clear(); renderGrid(); } return; }
+  if (k === "Enter" || lower === "v") { e.preventDefault(); return lb ? closeLightbox() : openLightbox(); }
+
+  if (mode === "dupes") {
+    const vg = visibleGroups(), g = vg[DUP.gi]; if (!g) return;
+    if (k === "ArrowDown" || lower === "j") { e.preventDefault(); dupGoGroup(DUP.gi + 1); lb && openLightbox(); return; }
+    if (k === "ArrowUp") { e.preventDefault(); dupGoGroup(DUP.gi - 1); lb && openLightbox(); return; }
+    if (k === "ArrowRight" || k === "ArrowLeft") { e.preventDefault(); dupGoCopy(DUP.ci + (k === "ArrowRight" ? 1 : -1)); lb && openLightbox(); return; }
+    if (k === " ") { e.preventDefault(); toggleKeep(); lb && openLightbox(); return; }
+    if (lower === "k") { e.preventDefault(); applyGroup(); lb && openLightbox(); return; }
+    if (lower === "n") { e.preventDefault(); notDuplicates(); lb && openLightbox(); return; }
+    if (k === "Delete" || k === "Backspace") {
+      e.preventDefault(); const a = g.assets[DUP.ci];
+      if (g.keep.size === 1 && g.keep.has(a.id) || g.assets.length < 2) return toast("Can't trash the only kept copy – mark another as keep first", true);
+      const wasKept = g.keep.delete(a.id), at = g.assets.indexOf(a), gAt = DUP.groups.indexOf(g);
+      const putBack = () => { g.assets.splice(Math.min(at, g.assets.length), 0, a); if (wasKept) g.keep.add(a.id); if (!DUP.groups.includes(g)) DUP.groups.splice(Math.min(gAt, DUP.groups.length), 0, g); evalGroup(g); if (mode === "dupes") renderDupes(); };
+      g.assets = g.assets.filter(x => x.id !== a.id);
+      if (g.assets.length < 2) { DUP.groups.splice(gAt, 1); DUP.ci = 0; } else { evalGroup(g); DUP.ci = Math.min(at, g.assets.length - 1); }
+      renderDupes(); lb && openLightbox(); toast("🗑 1 copy → trash");
+      net(async () => {
+        try { const step = await trashAssets([a]); pushUndo("trashed 1 copy", [step], putBack); renderStats(); }
+        catch (er) { putBack(); toast("Couldn't move to trash: " + er.message, true); }
+      });
+      return;
+    }
+    return;
+  }
+
+  const m = M[mode]; if (!m.items.length) return;
+  const c = cols();
+  const nav = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: c, ArrowUp: -c, Home: -1e9, End: 1e9, PageDown: c * 4, PageUp: -c * 4 };
+  if (k in nav) {
+    e.preventDefault();
+    if (e.shiftKey) m.sel.add(m.items[m.focus].a.id);
+    setFocus(m.focus + nav[k]);
+    if (e.shiftKey) { m.sel.add(m.items[m.focus].a.id); renderGrid(); }
+    return;
+  }
+  if (k === " ") { e.preventDefault(); const id = m.items[m.focus].a.id; m.sel.has(id) ? m.sel.delete(id) : m.sel.add(id); renderGrid(); return; }
+  if (lower === "a" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); m.items.forEach(it => m.sel.add(it.a.id)); renderGrid(); return; }
+  if (k === "Delete" || k === "Backspace") { e.preventDefault(); return trashTargets(); }
+  if (mode === "shots") { if (lower === "s") return sortShots(false); if (lower === "x") return notThis("shots"); }
+  if (mode === "art") { if (lower === "c") return sortArt("classical"); if (lower === "d") return sortArt("digital"); if (lower === "x") return notThis("art"); }
+}
+
+/* =====================================================================
+   Start
+   ===================================================================== */
+async function connect() {
+  try {
+    const me = await api("GET", "/users/me");
+    let ver = ""; try { const v = await api("GET", "/server/version"); ver = ` · Immich v${v.major}.${v.minor}.${v.patch}`; } catch {}
+    $("#conn").textContent = `connected as ${me.name || me.email}${ver}`; $("#conn").className = "";
+    await loadAlbums();
+  } catch (e) {
+    $("#conn").textContent = "not connected"; $("#conn").className = "err";
+    $("#view").innerHTML = `<div class="empty">Can't talk to Immich.<br><code>${esc(e.message)}</code><br><br><button onclick="document.getElementById('setupBtn').click()">Check connection settings</button></div>`;
+    return;
+  }
+  for (const k of ["library", "shots", "art"]) M[k].loaded = false;
+  DUP.loaded = false;
+  setMode(mode);
+}
+(async function init() {
+  renderStats();
+  const cfg = await local("GET", "/local/config").catch(() => ({}));
+  if (!cfg.hasKey || !cfg.immich_url) {
+    $("#conn").textContent = "not set up"; $("#view").innerHTML = "";
+    return showSetup(cfg, true);
+  }
+  connect();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+Immich Cleaner - portable version
+=================================
+
+Double-click ImmichCleaner-Portable.exe. Nothing gets installed.
+
+Your settings, album hotkeys, the deletion log and the photo-fingerprint cache
+are kept in an "ImmichCleaner-data" folder next to the exe. Copy both to a USB
+stick or another PC and everything comes with you.
+
+That folder also holds your Immich API key, so don't share it.
+
+To remove it, delete the exe and the ImmichCleaner-data folder.
+
+Windows may warn the first time because the app isn't code-signed:
+choose "More info -> Run anyway".

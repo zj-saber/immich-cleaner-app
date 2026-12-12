@@ -1,0 +1,11 @@
+{
+  "name": "immich-cleaner-tests",
+  "private": true,
+  "description": "Browser tests for index.html, run in jsdom against a fake Immich server",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  }
+}
