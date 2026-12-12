@@ -87,10 +87,10 @@ To use it in a normal browser instead: `py server.py`, then open http://127.0.0.
 
 ### Releases
 
-Releases are built by GitHub Actions on Windows. Set the version in `version.py`, update
-`RELEASE_NOTES.md`, then push a matching tag (for example `git tag v1.2.0 && git push origin v1.2.0`).
-The workflow runs the tests, builds the installer and the portable zip, and attaches them to a
-release for that tag.
+Releases are built by GitHub Actions on Windows. Set the new version in `version.py`, update
+`RELEASE_NOTES.md`, and push to `main`. The workflow runs the tests, builds the installer and the
+portable zip, and publishes them as a release tagged `v<version>`. A version that already has a
+release is skipped.
 
 ### Tests
 

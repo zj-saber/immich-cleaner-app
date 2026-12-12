@@ -1,16 +1,40 @@
 name: Release
 
-# Push a tag like v1.2.0 to build the installer and the portable zip on Windows
-# and attach them to a GitHub release for that tag.
+# When version.py changes on main, build the installer and the portable zip on Windows
+# and publish them as a GitHub release tagged v<version>. A version that already has a
+# release is skipped. It can also be started by hand from the Actions tab.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: [version.py, RELEASE_NOTES.md, .github/workflows/release.yml]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      exists: ${{ steps.v.outputs.exists }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(python3 -c 'from version import VERSION; print(VERSION)')"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"; echo "$tag is already released, skipping"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
+    needs: version
+    if: needs.version.outputs.exists == 'false'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,22 +45,20 @@ jobs:
       - run: npm test
 
   build:
-    needs: test
+    needs: [version, test]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Check the tag matches version.py
-        shell: pwsh
-        run: |
-          $ver = (python -c "from version import VERSION; print(VERSION)").Trim()
-          if ("v$ver" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} does not match version.py ($ver)" }
       - name: Build
         shell: cmd
         run: build.bat
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/release/*
+          tag_name: ${{ needs.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Immich Cleaner ${{ needs.version.outputs.tag }}
           body_path: RELEASE_NOTES.md
+          files: dist/release/*
